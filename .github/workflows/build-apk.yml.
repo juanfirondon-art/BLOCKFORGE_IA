@@ -1,0 +1,110 @@
+name: Build BlockForge AI APK
+
+# Compila la APP BlockForge AI (no los juegos del usuario) y publica los APK
+# como artifact del workflow. Se lanza al hacer push a main/master, al tocar
+# los archivos relevantes, o manualmente desde la pestaña Actions.
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'lib/**'
+      - 'android/**'
+      - 'test/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'analysis_options.yaml'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # El repo guarda solo el código Dart (lib/, test/, pubspec.yaml). Este
+      # paso genera la carpeta android/ (Gradle + AndroidManifest + MainActivity)
+      # sin sobrescribir lib/ ni pubspec.yaml, y etiqueta la app.
+      - name: Generar proyecto Android
+        run: |
+          flutter create --org com.blockforge --project-name blockforge_ai --platforms=android .
+          # flutter create añade un test de ejemplo que no aplica a esta app.
+          rm -f test/widget_test.dart
+          sed -i 's/android:label="blockforge_ai"/android:label="BlockForge AI"/' android/app/src/main/AndroidManifest.xml
+          # La app usa Internet para el asistente de IA (el manifest release de
+          # Flutter no declara INTERNET) y permite endpoints http locales.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text(encoding='utf-8')
+          if 'android.permission.INTERNET' not in s:
+              s = s.replace(
+                  '<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
+                  '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                  '    <uses-permission android:name="android.permission.INTERNET"/>',
+                  1,
+              )
+          if 'usesCleartextTraffic' not in s:
+              s = s.replace(
+                  '<application',
+                  '<application\n        android:usesCleartextTraffic="true"',
+                  1,
+              )
+          p.write_text(s, encoding='utf-8')
+          PY
+          flutter --version
+
+      - name: Dependencias
+        run: flutter pub get
+
+      - name: Analizar y probar
+        run: |
+          # Los avisos de estilo no bloquean el build; los errores sí.
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
+
+      - name: Compilar APK release (universal)
+        run: |
+          flutter build apk --release
+          mkdir -p build/apk-out
+          cp build/app/outputs/flutter-apk/app-release.apk build/apk-out/blockforge-ai-universal-release.apk
+
+      - name: Compilar APKs por ABI
+        run: |
+          flutter build apk --release --split-per-abi
+          for f in build/app/outputs/flutter-apk/app-*-release.apk; do
+            [ -f "$f" ] || continue
+            cp "$f" "build/apk-out/blockforge-ai-$(basename "$f" | sed 's/^app-//')"
+          done
+          ls -lh build/apk-out
+
+      - name: Publicar APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: blockforge-ai-apk
+          path: build/apk-out/*.apk
+          if-no-files-found: error
+
+      # Publicación automática en GitHub Releases al crear un tag v*.
+      - name: Publicar en GitHub Release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/apk-out/*.apk
