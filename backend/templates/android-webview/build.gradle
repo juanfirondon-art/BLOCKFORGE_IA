@@ -1,0 +1,6 @@
+// Plantilla Android del reproductor WebView de BlockForge.
+// El workflow .github/workflows/game-builder.yml inyecta los assets del juego
+// (backend/player/* + project.json + game-data.js) y ejecuta `gradle assembleRelease`.
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+}

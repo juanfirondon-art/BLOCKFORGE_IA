@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#05080f">
+  <title>BlockForge Player</title>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #05080f; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+    #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+    #stage { display: block; touch-action: none; image-rendering: pixelated; image-rendering: crisp-edges; background: #0B1220; }
+    #msg { position: fixed; left: 0; right: 0; bottom: 10px; text-align: center; color: #9FB0CC; font: 600 13px system-ui, -apple-system, Segoe UI, sans-serif; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  </style>
+</head>
+<body>
+  <div id="wrap"><canvas id="stage" width="480" height="270"></canvas></div>
+  <div id="msg">Cargando juego…</div>
+  <!-- game-data.js lo genera el pipeline con el proyecto del usuario. Si no existe, se intenta cargar project.json. -->
+  <script src="game-data.js"></script>
+  <script src="runtime.js"></script>
+</body>
+</html>
